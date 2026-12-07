@@ -1,2 +1,2 @@
 plugins { id 'com.android.application' version '8.7.3' }
-android { namespace 'com.realenglish.numberninja'; compileSdk 35; defaultConfig { applicationId 'com.realenglish.numberninja'; minSdk 23; targetSdk 34; versionCode 10; versionName '2.7' } }
+android { namespace 'com.realenglish.numberninja'; compileSdk 35; defaultConfig { applicationId 'com.realenglish.numberninja'; minSdk 23; targetSdk 34; versionCode 11; versionName '2.8' } }

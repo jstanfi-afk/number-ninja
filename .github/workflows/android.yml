@@ -23,6 +23,6 @@ jobs:
         with:
           name: NumberNinja
           path: NumberNinja.apk
-      - run: gh release create v2.5 NumberNinja.apk --title "Number Ninja 2.5" --notes "Android tablet edition" || gh release upload v2.5 NumberNinja.apk --clobber
+      - run: gh release create v2.6 NumberNinja.apk --title "Number Ninja 2.6" --notes "Android tablet edition" || gh release upload v2.6 NumberNinja.apk --clobber
         env:
           GH_TOKEN: ${{ github.token }}

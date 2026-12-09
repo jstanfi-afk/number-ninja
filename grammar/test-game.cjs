@@ -16,17 +16,20 @@ const results=new Function(bank+pairs+annotations+model+`
    for(let i=0;i<25;i++){const t=makeTasks(BUILTIN,l,m);if(t.length!==5||t.some(x=>!x.q))throw Error(m+' L'+l);rounds++;}
  }
  if(CORE_PAIRS.length!==1000||coursePairs('core500').length!==500)throw Error('Core counts');
+ if(CORE_ANNOTATED.length!==1000||new Set(CORE_ANNOTATED.map(q=>q.sourceId)).size!==1000)throw Error('Incomplete annotation bank');
  if(CORE_ANNOTATED.some(q=>!validate(q)))throw Error('Invalid annotation '+CORE_ANNOTATED.filter(q=>!validate(q)).map(q=>q.id));
  let byId=new Map(CORE_PAIRS.map(p=>[p.id,p]));
- for(const q of CORE_ANNOTATED){const p=byId.get(q.sourceId);if(!p||q.original!==p.english||q.ko!==p.ko||q.parts.map(x=>x[0]).join(' ')!==p.english.replace(/[.!?]$/,''))throw Error('Source mismatch '+q.id)}
+ for(const q of CORE_ANNOTATED){const p=byId.get(q.sourceId);if(!p||q.original!==p.english||q.ko!==p.ko||(!q.normalized&&!sourceMatch(q.parts.map(x=>x[0]).join(' '),p.english)))throw Error('Source mismatch '+q.id)}
+ for(const q of CORE_ANNOTATED)for(const c of q.extraClauses||[])if(!validate({...q,...c,transform:undefined}))throw Error('Invalid extra clause '+q.id);
+ if(coursePairs('core500').some(p=>!byId.has(p.id)||!CORE_ANNOTATED.some(q=>q.sourceId===p.id)))throw Error('Incomplete Core 500');
  let coreRounds=0;
  for(const c of ['core500','core1000'])for(const ch of ['all',...CHAPTERS])for(const [m] of GAMES)for(let p=0;p<=5;p++)if(coreAllowed(c,ch,m,p)){
    const t=makeCoreTasks(c,ch,m,p);
    if(t.length!==5||t.some(x=>!x.q||!coursePairs(c,ch).some(z=>z.id===x.q.sourceId)))throw Error('Invalid core round '+c+ch+m+p);
-   for(const x of t){if(x.mode==='translation'&&(!x.options.includes(x.q.ko)||new Set(x.options).size!==x.options.length))throw Error('Translation options');if(['pattern','diagram','bubble','modifier','transform'].includes(x.mode)&&!validate(x.q))throw Error('Unannotated structural question')}
+   for(const x of t){if(x.mode==='translation'&&(!x.options.includes(x.q.ko)||new Set(x.options).size!==x.options.length))throw Error('Translation options');if(['pattern','diagram','bubble','modifier','transform'].includes(x.mode)&&(!validate(x.q)||x.q.patternGraded===false))throw Error('Unannotated structural question')}
    coreRounds++;
  }
- return {rounds,coreRounds,sentences:BUILTIN.length,errors:ERRORS.length,core500:coursePairs('core500').length,core1000:CORE_PAIRS.length,annotated:CORE_ANNOTATED.length};
+ return {rounds,coreRounds,sentences:BUILTIN.length,errors:ERRORS.length,core500:coursePairs('core500').length,core1000:CORE_PAIRS.length,annotated:CORE_ANNOTATED.length,graded:CORE_ANNOTATED.filter(q=>q.patternGraded!==false).length,reviewOnly:CORE_ANNOTATED.filter(q=>q.patternGraded===false).length,extraClauses:CORE_ANNOTATED.reduce((n,q)=>n+(q.extraClauses?.length||0),0)};
 `)();
 console.log('Model checks',results);
 const errors=[];
@@ -86,6 +89,20 @@ for(const mode of ['builder','translation','pattern','diagram']){
  if(mode==='diagram'){ev('placements=current.q.parts.map((p,i)=>i);renderDiagramTask(current.q,placements.slice())');[...d.querySelectorAll('#gameArea button')].find(b=>b.textContent==='CHECK DIAGRAM').click()}
  assert.equal(d.getElementById('review').hidden,false,'core '+mode);
 }
+ev("goHome();selectedCourse='core1000';selectedChapter='all';renderHome();showLibrary()");
+d.getElementById('librarySearch').value='GI1-0056';d.getElementById('librarySearch').dispatchEvent(new w.Event('input'));
+assert(d.querySelector('#libraryItems').textContent.includes('Review only'));
+[...d.querySelectorAll('#libraryItems button')].find(b=>b.textContent==='SHOW DIAGRAM').click();
+assert(d.querySelector('#libraryItems svg'));
+ev("goHome();showLibrary()");
+d.getElementById('librarySearch').value='GI1-1894';d.getElementById('librarySearch').dispatchEvent(new w.Event('input'));
+[...d.querySelectorAll('#libraryItems button')].find(b=>b.textContent==='SHOW DIAGRAM').click();
+assert.equal(d.querySelectorAll('#libraryItems svg').length,2,'Compound clause diagrams');
+ev("goHome();showLibrary()");
+d.getElementById('librarySearch').value='GI1-0002';d.getElementById('librarySearch').dispatchEvent(new w.Event('input'));
+[...d.querySelectorAll('#libraryItems button')].find(b=>b.textContent==='EDIT ANNOTATION').click();
+click('saveQuestion');
+assert(ev("custom.some(q=>q.sourceId==='GI1-0002'&&q.normalized)"),'Save normalized annotation');
 assert.equal(errors.length,0,errors.join('; '));
 dom.window.close();
 console.log('DOM smoke checks passed: 8 game paths, diagrams, lessons, editor, student roster.');

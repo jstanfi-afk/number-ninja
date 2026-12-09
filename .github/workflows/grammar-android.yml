@@ -1,0 +1,39 @@
+name: Build Grammar Ninja APK
+on:
+  push:
+    branches: [grammar-ninja]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify sentence bank and game interaction
+        run: |
+          cd grammar
+          npm install --no-save jsdom@26.1.0
+          node test-game.cjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Assemble Grammar Ninja APK
+        run: gradle -p grammar :app:assembleDebug
+      - run: cp grammar/app/build/outputs/apk/debug/app-debug.apk GrammarNinja.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GrammarNinja
+          path: GrammarNinja.apk
+      - name: Publish Grammar Ninja v1.0
+        run: |
+          gh release create grammar-v1.0 GrammarNinja.apk --target "$GITHUB_SHA" --title "Grammar Ninja 1.0" --notes "Offline Android app with 8 games, 8 difficulty levels, 56 bilingual annotated sentences, 11 error correction questions, traditional-style diagrams and Korean S/V/O/C analysis, teacher editor, solo practice and class competitions." --latest=false || gh release upload grammar-v1.0 GrammarNinja.apk --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

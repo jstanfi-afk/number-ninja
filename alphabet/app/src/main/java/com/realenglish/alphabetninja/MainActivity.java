@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
   directory=new File(getFilesDir(),"teacher-audio");directory.mkdirs();
   web=new WebView(this);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setMediaPlaybackRequiresUserGesture(false);
   web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,String url){return !url.startsWith("file:///android_asset/");}});
+  web.setWebChromeClient(new android.webkit.WebChromeClient());
   web.addJavascriptInterface(new Studio(),"TeacherAudio");setContentView(web);web.loadUrl("file:///android_asset/game.html");
  }
  private boolean valid(String key){return key!=null && key.matches("letter-[a-z]|(consonants|vowels|digraphs|lblends|rblends|sblends|triple|finalblends)-[0-9]{1,2}(-example)?");}

@@ -51,6 +51,7 @@ jobs:
           name: AlphabetNinja-Marin-Phonics
           path: AlphabetNinja-Marin-Phonics.zip
       - name: Publish separate importable pack
-        run: gh release create alphabet-marin-pack-v1 AlphabetNinja-Marin-Phonics.zip --target "$GITHUB_SHA" --title "Alphabet Ninja - Marin reviewed phonics pack" --notes "28 replacement clips: 20 consonants, 5 short vowels and ph/wh/ck. Source: Purple Computer Open Letter Sounds, CC0, OpenAI Marin voice, human-reviewed according to source metadata. Does not contain letter names, remaining digraphs, blends or examples. Import directly into Alphabet Ninja v1.2; review before classroom use." --latest=false || gh release upload alphabet-marin-pack-v1 AlphabetNinja-Marin-Phonics.zip --clobber
+        run: |
+          gh release create alphabet-marin-pack-v1 AlphabetNinja-Marin-Phonics.zip --target "$GITHUB_SHA" --title "Alphabet Ninja - Marin reviewed phonics pack" --notes "28 replacement clips: 20 consonants, 5 short vowels and ph/wh/ck. Source: Purple Computer Open Letter Sounds, CC0, OpenAI Marin voice, human-reviewed according to source metadata. Does not contain letter names, remaining digraphs, blends or examples. Import directly into Alphabet Ninja v1.2; review before classroom use." --latest=false || gh release upload alphabet-marin-pack-v1 AlphabetNinja-Marin-Phonics.zip --clobber
         env:
           GH_TOKEN: ${{ github.token }}

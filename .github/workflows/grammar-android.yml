@@ -32,8 +32,8 @@ jobs:
         with:
           name: GrammarNinja
           path: GrammarNinja.apk
-      - name: Publish Grammar Ninja v1.2
+      - name: Publish Grammar Ninja v1.3
         run: |
-          gh release create grammar-v1.2 GrammarNinja.apk --target "$GITHUB_SHA" --title "Grammar Ninja 1.2" --notes "Complete 1000-entry grammar annotation bank, 881 scored structural exercises and 119 review-only structures; clause diagrams, normalized question analysis, 88 basic examples, offline gameplay and Teacher Studio." --latest=false || gh release upload grammar-v1.2 GrammarNinja.apk --clobber
+          gh release create grammar-v1.3 GrammarNinja.apk --target "$GITHUB_SHA" --title "Grammar Ninja 1.3" --notes "Vibrant light arcade theme, high-contrast word highlighting, instant start without countdown, three mixed difficulty levels, unique questions per round, recent-question avoidance, 102 error-correction items across Basic and Core 1000, and full 1000-sentence curriculum." --latest=false || gh release upload grammar-v1.3 GrammarNinja.apk --clobber
         env:
           GH_TOKEN: ${{ github.token }}

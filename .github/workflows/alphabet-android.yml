@@ -37,7 +37,10 @@ jobs:
           const model=script.slice(0,script.indexOf('let selectedMode='));
           const manifest=JSON.parse(fs.readFileSync(p+'audio-manifest.json','utf8'));
           const check=new Function('fs','p','manifest',data+model+`
+            const catalog=recordingCatalog().flatMap(c=>c.items), keys=new Set(catalog.map(x=>x.key));
+            if(catalog.length!==156||keys.size!==156)throw Error('Recording catalog');
             for(const m of modes){
+              for(const key of requiredKeys(m))if(!keys.has(key)||!manifest[key])throw Error('Missing recordable sound '+key);
               const pool=makePool(m);
               for(const t of pool){
                 const options=getOptions(t,pool,m);
@@ -58,7 +61,7 @@ jobs:
         with:
           name: AlphabetNinja
           path: AlphabetNinja.apk
-      - name: Publish Alphabet Ninja 1.1
-        run: gh release create alphabet-v1.1 AlphabetNinja.apk --target "$GITHUB_SHA" --title "Alphabet Ninja 1.1" --notes "Natural Kokoro neural voice, explicit letter-name and phoneme mapping, teacher sound check. Offline audio." --latest=false || gh release upload alphabet-v1.1 AlphabetNinja.apk --clobber
+      - name: Publish Alphabet Ninja 1.2
+        run: gh release create alphabet-v1.2 AlphabetNinja.apk --target "$GITHUB_SHA" --title "Alphabet Ninja 1.2" --notes "Teacher Recording Studio for all 13 modes, 91 core recordings and 65 optional examples, approved-only playback, voice-pack transfer, question reports." --latest=false || gh release upload alphabet-v1.2 AlphabetNinja.apk --clobber
         env:
           GH_TOKEN: ${{ github.token }}

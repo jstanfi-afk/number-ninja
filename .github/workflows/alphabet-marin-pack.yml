@@ -1,0 +1,56 @@
+name: Build Marin phonics voice pack
+on:
+  push:
+    branches: [alphabet-marin-voice-pack]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: purplecomputerorg/openlettersounds
+          ref: 4f3263be3a961587d175f73b19553e3c07a016e5
+          path: source-voice
+          persist-credentials: false
+      - name: Map reviewed phonics to exact app keys
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          python3 <<'PY'
+          import json, pathlib, subprocess, tempfile, zipfile
+          root=pathlib.Path('source-voice/sounds/en-us/marin')
+          source={x['letter']:x for x in json.loads((root/'sounds.json').read_text())}
+          raw=pathlib.Path('alphabet/app/src/main/assets/audio-data.js').read_text()
+          data=json.loads(raw[raw.index('{'):raw.rindex('}')+1])
+          mapping={'consonants':{'c / k':'c','qu':'q'},'vowels':{},'digraphs':{'ph':'f','wh':'w','ck':'k'}}
+          normal=lambda s:s.strip('/').replace('ʤ','dʒ').replace('ʧ','tʃ').replace('g','ɡ')
+          with tempfile.TemporaryDirectory() as tmp:
+              with zipfile.ZipFile('AlphabetNinja-Marin-Phonics.zip','w',zipfile.ZIP_DEFLATED) as pack:
+                  count=0
+                  for group,aliases in mapping.items():
+                      for i,(label,ipa,*_) in enumerate(data['groups'][group]):
+                          if group=='digraphs' and label not in aliases: continue
+                          item=source[aliases.get(label,label)]
+                          assert item['reviewed'] is True
+                          assert normal(ipa)==normal(item['ipa']),(group,label,ipa,item['ipa'])
+                          dest=pathlib.Path(tmp)/f'{group}-{i}.approved.m4a'
+                          subprocess.run(['ffmpeg','-v','error','-y','-i',str(root/item['file']),'-vn','-ac','1','-c:a','aac','-b:a','96k',str(dest)],check=True)
+                          assert 500<dest.stat().st_size<=512*1024
+                          pack.write(dest,dest.name)
+                          count+=1
+                          print(label,ipa,dest.name)
+                  assert count==28,count
+          print('28 reviewed source sounds mapped and encoded for Alphabet Ninja')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlphabetNinja-Marin-Phonics
+          path: AlphabetNinja-Marin-Phonics.zip
+      - name: Publish separate importable pack
+        run: gh release create alphabet-marin-pack-v1 AlphabetNinja-Marin-Phonics.zip --target "$GITHUB_SHA" --title "Alphabet Ninja - Marin reviewed phonics pack" --notes "28 replacement clips: 20 consonants, 5 short vowels and ph/wh/ck. Source: Purple Computer Open Letter Sounds, CC0, OpenAI Marin voice, human-reviewed according to source metadata. Does not contain letter names, remaining digraphs, blends or examples. Import directly into Alphabet Ninja v1.2; review before classroom use." --latest=false || gh release upload alphabet-marin-pack-v1 AlphabetNinja-Marin-Phonics.zip --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

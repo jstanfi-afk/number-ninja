@@ -1,0 +1,56 @@
+name: Build Alphabet Ninja APK
+on:
+  push:
+    branches: [alphabet-ninja]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Generate bundled offline voice clips
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y espeak-ng
+          python3 alphabet/generate_audio.py
+      - name: Test listening modes and audio assets
+        run: |
+          node <<'NODE'
+          const fs=require('fs'),p='alphabet/app/src/main/assets/';
+          const h=fs.readFileSync(p+'game.html','utf8'),data=fs.readFileSync(p+'audio-data.js','utf8');
+          const script=h.match(/<script>([\s\S]*?)<\/script>/)[1];
+          new Function(script);
+          const model=script.slice(0,script.indexOf('let selectedMode='));
+          const check=new Function('fs','p',data+model+`
+            for(const m of modes){
+              const pool=makePool(m);
+              for(const t of pool){
+                const options=getOptions(t,pool,m);
+                if(!options.some(x=>x.id===t.id)||new Set(options.map(x=>x.id)).size!==options.length)throw Error(m.id+' options');
+                for(const id of [...t.clips,...(t.example?[t.example]:[])])if(!fs.existsSync(p+'audio/'+id+'.wav'))throw Error(id+' audio missing');
+              }
+              console.log(m.id,pool.length,'OK');
+            }
+          `);
+          check(fs,p);
+          NODE
+      - name: Assemble Android APK
+        run: gradle -p alphabet :app:assembleDebug
+      - run: cp alphabet/app/build/outputs/apk/debug/app-debug.apk AlphabetNinja.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlphabetNinja
+          path: AlphabetNinja.apk
+      - name: Publish Alphabet Ninja 1.0
+        run: gh release create alphabet-v1.0 AlphabetNinja.apk --target "$GITHUB_SHA" --title "Alphabet Ninja 1.0" --notes "13 listening challenges, offline American English voice, class rankings and solo practice. Separate Android app." --latest=false || gh release upload alphabet-v1.0 AlphabetNinja.apk --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

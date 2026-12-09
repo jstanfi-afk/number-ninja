@@ -60,10 +60,14 @@ function selectRound(sources,mode,level,n,previous=[],translationBank=[]){
   for(const g of games){
    let candidates=sources[g].filter(q=>!unique.has(questionKey(q)));
    if(!candidates.length)continue;
-   let entries=candidates.map(q=>({q,rank:(recent.has(questionKey(q))?100:0)+(difficulty(q,level)?0:16)+(g==='pattern'?(patternCounts[q.pattern]||0)*36:0)}));
+   let entries=candidates.map(q=>({q,rank:(recent.has(questionKey(q))?100:0)+(difficulty(q,level)?0:16)+(g==='pattern'?(patternCounts[q.pattern]||0)*4:0)}));
    if(g==='pattern'){
     const available=new Set(candidates.map(q=>q.pattern));
     if(available.size>1&&entries.some(e=>(patternCounts[e.q.pattern]||0)<cap))entries=entries.filter(e=>(patternCounts[e.q.pattern]||0)<cap);
+    let distinct=Object.keys(patternCounts).length,needed=Math.max(0,Math.min(3,n)-distinct);
+    if(mode==='pattern'&&n-i<=needed&&entries.some(e=>!patternCounts[e.q.pattern]))entries=entries.filter(e=>!patternCounts[e.q.pattern]);
+    // Randomize eligible patterns, not merely rows; avoid a predictable 1-of-each cycle.
+    let best=Math.min(...entries.map(e=>e.rank));let eligible=entries.filter(e=>e.rank<=best+20);let groups=shuffle([...new Set(eligible.map(e=>e.q.pattern))]);if(groups.length)entries=eligible.filter(e=>e.q.pattern===groups[0]);
    }
    if(g==='bubble'||g==='modifier'){
     entries=entries.flatMap(e=>e.q.parts.map((p,j)=>({q:e.q,part:j,rank:e.rank+(g==='bubble'?(roleCounts[p[1]]||0)*32:0)})).filter(e=>g!=='modifier'||e.q.parts[e.part][1]==='M'));
@@ -208,7 +212,7 @@ function explanation(q){
 }
 function showLearn(){if(selectedCourse!=='basic'){showLibrary();return}screen('learn');clear('learnPatterns');for(let p=1;p<=5;p++){let q=BUILTIN.find(q=>q.pattern===p);let d=node('section',undefined,'panel');append(d,node('h2',p+'형식 — '+patternText(p)),wordsDisplay(q),node('p',q.ko),node('p',q.en),node('p',q.exKo),diagram(q,'reed'));$('learnPatterns').appendChild(d)}learnIndex=0;renderLearn()}
 function renderLearn(){let l=Number($('learnLevel').value)||1,pool=allBank().filter(q=>q.level===l);learnIndex=(learnIndex+pool.length)%pool.length;$('learnIndex').textContent=(learnIndex+1)+' / '+pool.length;clear('learnExample').appendChild(explanation(pool[learnIndex]))}
-function showTask(){current=roundTasks[taskIndex];locked=false;selectedToken=null;placements=[];clear('gameArea');clear('question');clear('feedback');$('review').hidden=true;$('progress').textContent=player+' • '+(taskIndex+1)+' / '+roundTasks.length+' • '+GAMES.find(g=>g[0]===current.mode)[1];started=Date.now();renderTask()}
+function showTask(){window.scrollTo(0,0);current=roundTasks[taskIndex];locked=false;selectedToken=null;placements=[];clear('gameArea');clear('question');clear('feedback');$('review').hidden=true;$('progress').textContent=player+' • '+(taskIndex+1)+' / '+roundTasks.length+' • '+GAMES.find(g=>g[0]===current.mode)[1];started=Date.now();renderTask()}
 function prompt(txt,q,display=true){let d=clear('question');append(d,node('h2',txt));if(display&&q)append(d,node('p',sentence(q),'wordline'));if(q&&!q.pairOnly&&(q.extraClauses?.length||q.normalized)&&['pattern','bubble','diagram','modifier'].includes(current?.mode)){if(!display)append(d,node('p',sentence(q),'wordline'));append(d,node('p','Analyze the selected clause / 표시된 절을 분석하세요. The groups may be in analysis order. / 분석 순서로 표시할 수 있습니다.','small'));if(display)append(d,node('p',q.parts.map(p=>p[0]).join(' | '),'token'));}}
 function optionList(values,correct,format=x=>String(x)){let area=clear('gameArea'),grid=node('div',undefined,'bubblegrid');shuffle(values.slice()).forEach((v,i)=>{let b=btn(format(v),()=>{if(locked)return;if(v===correct){b.classList.add('correct');complete(true)}else{b.classList.add('wrong');miss();b.disabled=true}},'option');b.style.background=colors[i%colors.length];grid.appendChild(b)});area.appendChild(grid)}
 function miss(){if(locked)return;mistakes++;sound(false);$('feedback').textContent='Try again! / 다시 생각해 보세요!';$('feedback').style.color='#b91c36'}
@@ -222,7 +226,7 @@ function renderTask(){let t=current,q=t.q;switch(t.mode){
  case'modifier':prompt('Which word does this modifier describe? / 무엇을 수식하나요?',q);$('question').appendChild(node('p','Modifier: '+q.parts[t.part][0],'wordline'));optionList(q.parts.map((p,i)=>i).filter(i=>q.parts[i][1]!=='M'),q.parts[t.part][2],i=>q.parts[i][0]);break;
  case'translation':prompt('Choose the matching Korean translation / 알맞은 해석을 고르세요',q);optionList(t.options||translationOptions(q,allBank()),q.ko);break;
  case'error':prompt('Choose the correct sentence / 올바른 문장을 고르세요',null);if(q.translation){let cue=node('p',q.translation);cue.id='errorCue';$('question').appendChild(cue)}optionList([...new Set([q.good,...(q.alternatives||[q.bad])])],q.good);break;
- case'transform':prompt('Change to pattern 3 / 3형식으로 바꾸세요',q);let wrong=q.transform.includes(' to ')?q.transform.replace(' to ',' for '):q.transform.replace(' for ',' to ');optionList([...new Set([q.transform,wrong,sentence(q)])],q.transform);break;
+ case'transform':prompt('Change to pattern 3 without changing the meaning / 같은 의미의 3형식 문장을 고르세요',q);$('question').appendChild(node('p',q.ko,'small'));let wrong=q.transform.includes(' to ')?q.transform.replace(' to ',' for '):q.transform.replace(' for ',' to ');optionList([...new Set([q.transform,wrong,sentence(q)])],q.transform);break;
  }}
 function bankTokens(q,order,onSelect,used){let area=node('div',undefined,'row');order.forEach(i=>{let b=btn(q.parts[i][0],()=>onSelect(i),'token');b.disabled=used.includes(i);if(selectedToken===i)b.classList.add('selected');b.draggable=!b.disabled;b.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',String(i));selectedToken=i});area.appendChild(b)});return area}
 function renderBuilder(q,order){let a=clear('gameArea'),row=node('div',undefined,'diagramBoard');placements.forEach((v,j)=>{row.appendChild(btn(q.parts[v][0]+' ×',()=>{placements.splice(j,1);renderBuilder(q,order)},'token'))});append(a,row,bankTokens(q,order,i=>{placements.push(i);renderBuilder(q,order)},placements),btn('RESET',()=>{placements=[];renderBuilder(q,order)},'secondary'));let check=btn('CHECK SENTENCE',()=>{if(placements.length===q.parts.length&&placements.every((v,i)=>q.parts[v][0]===q.parts[i][0]))complete(true);else{miss();if(q.pairOnly)$('feedback').textContent='Match the original textbook word order. Other sentences may also be grammatical. / 교재의 원래 어순을 맞추세요.'}},'primary');check.disabled=placements.length!==q.parts.length;a.appendChild(check)}

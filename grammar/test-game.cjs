@@ -12,8 +12,8 @@ const model=script.slice(0,script.indexOf('let ctx,'));
 const results=new Function(bank+pairs+annotations+model+`
  let rounds=0;
  for(const q of BUILTIN)if(!validate(q))throw Error('Invalid built-in '+q.id);
- for(const [m] of GAMES)for(let l=1;l<=8;l++)if(allowed(m,BUILTIN,l)){
-   for(let i=0;i<25;i++){const t=makeTasks(BUILTIN,l,m);if(t.length!==5||t.some(x=>!x.q))throw Error(m+' L'+l);rounds++;}
+ for(const [m] of GAMES)for(let l=1;l<=3;l++)if(allowed(m,BUILTIN,l)){
+   for(let i=0;i<25;i++){const t=makeTasks(BUILTIN,l,m);if(!t.length||t.length>5||new Set(t.map(x=>questionKey(x.q))).size!==t.length)throw Error(m+' L'+l);if(m==='pattern'&&new Set(t.map(x=>x.q.pattern)).size<3)throw Error('Patterns not mixed '+l);if(m==='bubble'&&new Set(t.map(x=>x.q.parts[x.part][1])).size<3)throw Error('Roles not mixed '+l);if(m==='error'&&t.length!==5)throw Error('Short basic error round');rounds++;}
  }
  if(CORE_PAIRS.length!==1000||coursePairs('core500').length!==500)throw Error('Core counts');
  if(CORE_ANNOTATED.length!==1000||new Set(CORE_ANNOTATED.map(q=>q.sourceId)).size!==1000)throw Error('Incomplete annotation bank');
@@ -22,14 +22,16 @@ const results=new Function(bank+pairs+annotations+model+`
  for(const q of CORE_ANNOTATED){const p=byId.get(q.sourceId);if(!p||q.original!==p.english||q.ko!==p.ko||(!q.normalized&&!sourceMatch(q.parts.map(x=>x[0]).join(' '),p.english)))throw Error('Source mismatch '+q.id)}
  for(const q of CORE_ANNOTATED)for(const c of q.extraClauses||[])if(!validate({...q,...c,transform:undefined}))throw Error('Invalid extra clause '+q.id);
  if(coursePairs('core500').some(p=>!byId.has(p.id)||!CORE_ANNOTATED.some(q=>q.sourceId===p.id)))throw Error('Incomplete Core 500');
+ for(const e of [...PRACTICE_ERRORS,...CORE_ERRORS])if(new Set([e.good,...e.alternatives]).size!==3)throw Error('Duplicate error options '+e.id);
+ let prior=makeTasks(BUILTIN,1,'error').map(x=>questionKey(x.q));if(makeTasks(BUILTIN,1,'error',5,prior).some(x=>prior.includes(questionKey(x.q))))throw Error('Repeated recent error');
  let coreRounds=0;
- for(const c of ['core500','core1000'])for(const ch of ['all',...CHAPTERS])for(const [m] of GAMES)for(let p=0;p<=5;p++)if(coreAllowed(c,ch,m,p)){
+ for(const c of ['core500','core1000'])for(const ch of ['all',...CHAPTERS])for(const [m] of GAMES)for(let p=1;p<=3;p++)if(coreAllowed(c,ch,m,p)){
    const t=makeCoreTasks(c,ch,m,p);
-   if(t.length!==5||t.some(x=>!x.q||!coursePairs(c,ch).some(z=>z.id===x.q.sourceId)))throw Error('Invalid core round '+c+ch+m+p);
+   if(!t.length||t.length>5||new Set(t.map(x=>questionKey(x.q))).size!==t.length||t.some(x=>!x.q||!coursePairs(c,x.mode==='pattern'?'all':ch).some(z=>z.id===x.q.sourceId)))throw Error('Invalid core round '+c+ch+m+p);
    for(const x of t){if(x.mode==='translation'&&(!x.options.includes(x.q.ko)||new Set(x.options).size!==x.options.length))throw Error('Translation options');if(['pattern','diagram','bubble','modifier','transform'].includes(x.mode)&&(!validate(x.q)||x.q.patternGraded===false))throw Error('Unannotated structural question')}
    coreRounds++;
  }
- return {rounds,coreRounds,sentences:BUILTIN.length,errors:ERRORS.length,core500:coursePairs('core500').length,core1000:CORE_PAIRS.length,annotated:CORE_ANNOTATED.length,graded:CORE_ANNOTATED.filter(q=>q.patternGraded!==false).length,reviewOnly:CORE_ANNOTATED.filter(q=>q.patternGraded===false).length,extraClauses:CORE_ANNOTATED.reduce((n,q)=>n+(q.extraClauses?.length||0),0)};
+ return {rounds,coreRounds,sentences:BUILTIN.length,errors:PRACTICE_ERRORS.length,coreErrors:CORE_ERRORS.length,core500:coursePairs('core500').length,core1000:CORE_PAIRS.length,annotated:CORE_ANNOTATED.length,graded:CORE_ANNOTATED.filter(q=>q.patternGraded!==false).length,reviewOnly:CORE_ANNOTATED.filter(q=>q.patternGraded===false).length,extraClauses:CORE_ANNOTATED.reduce((n,q)=>n+(q.extraClauses?.length||0),0)};
 `)();
 console.log('Model checks',results);
 const errors=[];
@@ -40,15 +42,17 @@ const dom=new JSDOM(html.replace('<script src="bank.js"></script>','<script>'+ba
 const w=dom.window, d=w.document, click=id=>d.getElementById(id).click(), ev=x=>w.eval(x);
 assert.equal(errors.length,0,errors.join('; '));
 assert.equal(d.querySelectorAll('#modes button').length,9);
-assert.equal(d.querySelectorAll('#levels button').length,8);
+assert.equal(d.querySelectorAll('#levels button').length,3);
 click('learnBtn');
 assert.equal(d.querySelectorAll('#learnPatterns section').length,5);
 click('learnNext');
 assert(d.querySelector('#learnExample svg'));
 ev('goHome()');
-for(const [mode,level] of [['pattern',1],['bubble',2],['builder',3],['diagram',4],['modifier',6],['error',3],['transform',4],['boss',8]]){
+for(const [mode,level] of [['pattern',1],['bubble',2],['builder',3],['diagram',2],['modifier',3],['error',3],['transform',2],['boss',3]]){
  ev(`sessionMode='${mode}';sessionLevel=${level};player='Test';mistakes=0;seconds=0;taskIndex=0;roundTasks=makeTasks(allBank(),sessionLevel,sessionMode);screen('game');showTask()`);
  const task=ev('current.mode');
+ if(task==='bubble')assert.equal(d.querySelectorAll('.role-targets .target').length,1);
+ if(task==='error')assert.equal(d.querySelectorAll('#gameArea .option').length,3);
  assert(d.querySelector('#gameArea button'),mode);
  if(task==='pattern'){const val=ev('current.q.pattern');[...d.querySelectorAll('#gameArea button')].find(b=>b.textContent.startsWith(val+'형식')).click()}
  else if(task==='bubble'){const val=ev('roleLabel(current.q.parts[current.part][1])');[...d.querySelectorAll('#gameArea button')].find(b=>b.textContent.startsWith(val+' ·')).click()}
@@ -103,6 +107,10 @@ d.getElementById('librarySearch').value='GI1-0002';d.getElementById('librarySear
 [...d.querySelectorAll('#libraryItems button')].find(b=>b.textContent==='EDIT ANNOTATION').click();
 click('saveQuestion');
 assert(ev("custom.some(q=>q.sourceId==='GI1-0002'&&q.normalized)"),'Save normalized annotation');
+ev("goHome();selectedCourse='basic';selectedMode='pattern';selectedLevel=1;startSession(true)");
+assert.equal(d.getElementById('countdown'),null);
+assert(d.querySelector('#gameArea .option'),'First question immediately visible');
+assert.equal(ev('taskIndex'),0);
 assert.equal(errors.length,0,errors.join('; '));
 dom.window.close();
 console.log('DOM smoke checks passed: 8 game paths, diagrams, lessons, editor, student roster.');
